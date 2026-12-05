@@ -1,5 +1,5 @@
 import telebot
-from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
+from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton, BotCommand
 import io
 import logging
 import math
@@ -27,6 +27,15 @@ INVALID_LINK_MSG = (
 )
 TOO_LONG_MSG = "Il link è troppo lungo per stare in un QR code 😕 Mandamene uno più corto."
 ERROR_MSG = "Qualcosa è andato storto durante la creazione del QR code 😕 Riprova con /start."
+HELP_TEXT = (
+    "Ecco come creare un QR code targato HKN 🤳\n\n"
+    "1. Scrivi /start nella chat e invia\n"
+    "2. Scegli lo sfondo\n"
+    "3. Invia il link: deve essere un indirizzo completo che inizi con http:// o https://\n\n"
+    "Sfondi disponibili:\n"
+    f"• Sfondo Bianco: QR blu ({QR_COLOR}) su sfondo bianco\n"
+    f"• Sfondo Blu: QR bianco su sfondo blu scuro ({BG_COLOR})"
+)
 
 
 def load_logo(filename):
@@ -114,9 +123,14 @@ def qr(message, color):
     def create_qr(message):
         text = (message.text or "").strip()  # foto, sticker, ecc. non hanno testo
 
-        # Un comando (es. /start) annulla l'attesa del link e riporta al menu
+        # Un comando (es. /start) annulla l'attesa del link e riporta al menu,
+        # tranne /help: mostra le istruzioni e il bot continua ad aspettare il link
         if text.startswith("/"):
-            send_welcome(message)
+            if text.split()[0].split("@")[0] == "/help":
+                send_help(message)
+                bot.register_next_step_handler(message, create_qr)
+            else:
+                send_welcome(message)
             return
 
         if not is_valid_link(text):
@@ -186,12 +200,26 @@ def send_welcome(message):
     # Invio del messaggio con i bottoni
     bot.send_message(message.chat.id, "Scegli il colore dello sfondo:", reply_markup=reply_markup)
 
+@bot.message_handler(commands=['help'])
+def send_help(message):
+
+    bot.send_message(message.chat.id, HELP_TEXT)
+
 @bot.message_handler(func=lambda message: True)
 def unknown(message):
 
     bot.send_message(message.chat.id, "Scusami, non ho capito il comando.")
     send_welcome(message)
 
+
+# comandi mostrati nel menu di Telegram (pulsante "Menu" accanto al campo di testo)
+try:
+    bot.set_my_commands([
+        BotCommand("start", "Crea un QR code"),
+        BotCommand("help", "Come funziona il bot"),
+    ])
+except Exception:
+    logging.warning("Impossibile registrare i comandi nel menu di Telegram", exc_info=True)
 
 bot.infinity_polling()
 
